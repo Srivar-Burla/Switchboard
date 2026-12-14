@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switchboard accounts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,wght@1,400&display=swap">
+<link rel="stylesheet" href="/static/linework/tokens.css">
+<link rel="stylesheet" href="/static/linework/bundle.css">
+<style>
+  /* Layout for this tool only. Every value is a Linework token. */
+  body { margin: 0; }
+  .page { max-width: 760px; margin: 0 auto; padding: var(--space-8) var(--space-4) var(--space-7); }
+  @media (min-width: 720px) { .page { padding-left: var(--space-6); padding-right: var(--space-6); } }
+  .head { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-7); }
+  .block { margin-bottom: var(--space-7); }
+  .lw-card-body { padding: var(--space-5); gap: var(--space-5); }
+  [hidden] { display: none !important; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); }
+  .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+  .foot .lw-btn-primary { margin-left: auto; }
+  .status { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+  .acts { display: flex; gap: var(--space-2); justify-content: flex-end; }
+  .who { color: var(--ink-muted); }
+  td.svc { white-space: nowrap; }
+  td.lbl { font-family: var(--font-mono); font-size: 12px; }
+  textarea.code { min-height: 120px; font: 400 12px/18px var(--font-mono); }
+  .steps { margin: 0; padding-left: var(--space-5); color: var(--ink-muted); font-size: 13px; line-height: 20px; max-width: var(--prose-max); }
+  .steps li + li { margin-top: var(--space-1); }
+  code { font-family: var(--font-mono); font-size: 12px; background: var(--surface-sunken); border-radius: var(--radius-xs); padding: 1px 4px; overflow-wrap: anywhere; }
+  .claude-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; }
+  .claude-row + .claude-row { border-top: var(--stroke-hair) solid var(--line); }
+  .claude-row .name { font-weight: 500; min-width: 150px; }
+  .claude-row .lw-btn { margin-left: auto; }
+  #claude-status:empty { display: none; }
+  .steps a, .note a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line-control); }
+  .note { margin: 0; color: var(--ink-muted); font-size: 12px; line-height: 16px; max-width: var(--prose-max); }
+  .client-ok { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+</style>
+</head>
+<body>
+<header class="lw-topbar">
+  <span class="lw-brand">Switchboard <span class="lw-brand-ver" id="ver">v1.0.0</span></span>
+  <button class="lw-btn lw-btn-sm lw-btn-ghost" id="quit">Done</button>
+</header>
+
+<main class="page">
+  <div class="head lw-enter">
+    <h1 class="lw-display">Every account, one <em>connector.</em></h1>
+    <p class="lw-lede">Add your work and personal accounts here. Claude sees all of them through Switchboard, whichever Claude account you're signed in to. Tokens stay in this computer's credential store.</p>
+  </div>
+
+  <section class="block" aria-labelledby="acc-title">
+    <div class="lw-section"><h2 class="lw-section-title" id="acc-title">Accounts</h2><span class="lw-section-meta" id="acc-count">0</span></div>
+    <div id="acc-list"></div>
+  </section>
+
+  <section class="block" aria-labelledby="add-title">
+    <div class="lw-section"><h2 class="lw-section-title" id="add-title">Add an account</h2></div>
+    <div class="lw-card"><div class="lw-card-body">
+      <div class="lw-row" role="group" aria-label="Service">
+        <button class="lw-chip" data-tab="github" aria-pressed="true">GitHub</button>
+        <button class="lw-chip" data-tab="google" aria-pressed="false">Google (Drive + Gmail)</button>
+        <button class="lw-chip" data-tab="notion" aria-pressed="false">Notion</button>
+      </div>
+
+      <div class="pane lw-stack" id="pane-github">
+        <ol class="steps">
+          <li>On GitHub, signed in to the account you want, open <a class="lw-link" href="https://github.com/settings/tokens/new?description=Switchboard&scopes=repo,read:org,notifications" target="_blank" rel="noreferrer">New personal access token (classic)</a>.</li>
+          <li>Set an expiry you're happy with, keep the ticked scopes, and choose Generate token.</li>
+          <li>If the account belongs to an organization with SSO, choose Configure SSO next to the token and authorize it.</li>
+        </ol>
+        <div class="grid2">
+          <label class="lw-field"><span class="lw-field-label">Name for this account</span>
+            <input class="lw-input" id="gh-label" placeholder="work" spellcheck="false" autocomplete="off">
+            <span class="lw-field-hint">Claude uses this name, like work or personal.</span></label>
+          <label class="lw-field"><span class="lw-field-label">Token</span>
+            <input class="lw-input" id="gh-token" type="password" placeholder="ghp_..." spellcheck="false" autocomplete="off"></label>
+        </div>
+        <div class="foot"><div class="status" id="gh-status" role="status" aria-live="polite"></div>
+          <button class="lw-btn lw-btn-primary" id="gh-add">Add GitHub account</button></div>
+      </div>
+
+      <div class="pane lw-stack" id="pane-google" hidden>
+        <div id="g-bridge" class="lw-stack">
+          <p class="lw-lede" style="font-size:13px"><strong>Google bridge</strong> for Drive and Gmail, no Google Cloud project needed. Do this once per Google account. It puts a small script of your own in that account, which hands Switchboard a short-lived Drive key when asked with a secret only this Mac has.</p>
+          <div class="grid2">
+            <label class="lw-field"><span class="lw-field-label">Name for this account</span>
+              <input class="lw-input" id="gb-label" placeholder="personal" spellcheck="false" autocomplete="off"></label>
+            <div class="lw-field" style="justify-content:flex-end"><button class="lw-btn lw-btn-secondary" id="gb-make">Make my script</button></div>
+          </div>
+          <div class="status" id="gb-done" role="status" aria-live="polite"></div>
+          <div id="gb-steps" class="lw-stack" hidden>
+            <ol class="steps">
+              <li><strong>Use a window with only this account signed in.</strong> If you're signed in to several Google accounts in one browser, Google's permission window often fails silently. An Incognito or Private window (Cmd+Shift+N in Chrome) signed in to just this account avoids that.</li>
+              <li><strong>Copy the script.</strong> <button class="lw-btn lw-btn-sm lw-btn-ghost" id="gb-copy">Copy script</button></li>
+              <li><strong>Make the project.</strong> In that window open <a class="lw-link" href="https://script.google.com/create" target="_blank" rel="noreferrer">script.google.com/create</a> (copy the link if it opened in the wrong window). Click "Untitled project" at the top and name it Switchboard Drive bridge.</li>
+              <li><strong>Paste.</strong> Click in the code, select all (Cmd+A), paste (Cmd+V) over it, and save (Cmd+S).</li>
+              <li><strong>Turn on Drive and Gmail.</strong> In the left column, choose + next to Services, pick Drive API, and choose Add. Do it again for Gmail API.</li>
+              <li><strong>Allow access.</strong> In the toolbar, check the dropdown next to Run says <code>authorize</code>, then choose Run. A box says Authorization required: choose Review permissions. A small window opens: pick the account, then Advanced, then "Go to Switchboard Drive bridge (unsafe)" ("unsafe" only means Google hasn't reviewed your own script), then Allow. The Execution log at the bottom then says "Authorized for" your email. If no window opens, your browser blocked it: allow pop-ups for script.google.com and Run again. If the log already says "Authorized for", access was granted before and there's nothing to allow.</li>
+              <li><strong>Publish it.</strong> Choose Deploy (top right), then New deployment. Click the gear next to Select type and pick Web app. Set Execute as to Me and Who has access to Anyone, then Deploy. Copy the Web app URL; it ends in /exec.</li>
+              <li><strong>Connect.</strong> Paste the URL below and choose Add Google account.  If you closed Switchboard part way through, choose Make my script again: it shows the same script, so the one you pasted still works.</li>
+            </ol>
+            <label class="lw-field"><span class="lw-field-label">Script</span>
+              <textarea class="lw-input code" id="gb-script" readonly spellcheck="false"></textarea></label>
+            <label class="lw-field"><span class="lw-field-label">Web app URL</span>
+              <input class="lw-input" id="gb-url" placeholder="https://script.google.com/macros/s/.../exec" spellcheck="false" autocomplete="off"></label>
+            <p class="note">Anyone with both the URL and the secret could use your Drive, so keep the script private. The secret is also saved in Keychain. To cut Switchboard off, delete the deployment or the script.</p>
+            <div class="foot"><div class="status" id="gb-status" role="status" aria-live="polite"></div>
+              <button class="lw-btn lw-btn-primary" id="gb-add">Add Google account</button></div>
+          </div>
+          <details><summary class="note" style="cursor:pointer">Or use your own Google Cloud sign-in client instead</summary><div class="lw-stack" style="margin-top:var(--space-3)" id="g-client-wrap">
+        <div id="g-client-missing" class="lw-stack">
+          <p class="lw-lede" style="font-size:13px">Google needs a sign-in client that belongs to you. You make it once and it covers every Google account.</p>
+          <ol class="steps">
+            <li>Open <a class="lw-link" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">Google Cloud</a> with your personal Google account and create a project called Switchboard.</li>
+            <li>Turn on the <a class="lw-link" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noreferrer">Google Drive API</a>.</li>
+            <li>In <a class="lw-link" href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noreferrer">Google Auth Platform</a>, choose Get started, name the app Switchboard, pick External, and finish. Then under Audience choose Publish app, so sign-ins don't expire every 7 days.</li>
+            <li>Under <a class="lw-link" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">Clients</a>, create a client of type Desktop app and download its JSON file.</li>
+            <li>Paste the file's contents below, or drop the file in.</li>
+          </ol>
+          <label class="lw-field"><span class="lw-field-label">Client file</span>
+            <textarea class="lw-input code" id="g-json" spellcheck="false" placeholder='{"installed":{"client_id":"...","client_secret":"..."}}'></textarea></label>
+          <div class="foot"><div class="status" id="g-client-status" role="status" aria-live="polite"></div>
+            <button class="lw-btn lw-btn-primary" id="g-save">Save client</button></div>
+        </div>
+        <div id="g-client-ok" class="lw-stack" hidden>
+          <div class="client-ok"><span class="lw-badge lw-badge-success"><span class="lw-badge-dot"></span>Client saved</span>
+            <button class="lw-btn lw-btn-sm lw-btn-ghost" id="g-replace">Replace client file</button></div>
+          <div class="grid2">
+            <label class="lw-field"><span class="lw-field-label">Name for this account</span>
+              <input class="lw-input" id="g-label" placeholder="personal" spellcheck="false" autocomplete="off"></label>
+            <label class="lw-field"><span class="lw-field-label">Email (optional)</span>
+              <input class="lw-input" id="g-hint" type="email" placeholder="you@company.com" spellcheck="false">
+              <span class="lw-field-hint">Picks that account on Google's sign-in page.</span></label>
+          </div>
+          <p class="note">Google will warn that it hasn't verified this app, because the app is yours. Choose Advanced, then Go to Switchboard. Switchboard can read and write your Drive files.</p>
+          <div class="foot"><div class="status" id="g-status" role="status" aria-live="polite"></div>
+            <button class="lw-btn lw-btn-primary" id="g-start">Sign in with Google</button></div>
+        </div>
+          </div></details>
+        </div>
+      </div>
+
+      <div class="pane lw-stack" id="pane-notion" hidden>
+        <ol class="steps">
+          <li>Open <a class="lw-link" href="https://www.notion.so/profile/integrations" target="_blank" rel="noreferrer">Notion integrations</a> and create a new internal integration for the workspace, with read content access.</li>
+          <li>Copy its Internal integration secret.</li>
+          <li>In Notion, on each top-level page Claude should see, open ... then Connections and add the integration. Pages inside it are included.</li>
+        </ol>
+        <div class="grid2">
+          <label class="lw-field"><span class="lw-field-label">Name for this workspace</span>
+            <input class="lw-input" id="no-label" placeholder="work" spellcheck="false" autocomplete="off"></label>
+          <label class="lw-field"><span class="lw-field-label">Integration secret</span>
+            <input class="lw-input" id="no-token" type="password" placeholder="ntn_..." spellcheck="false" autocomplete="off"></label>
+        </div>
+        <div class="foot"><div class="status" id="no-status" role="status" aria-live="polite"></div>
+          <button class="lw-btn lw-btn-primary" id="no-add">Add Notion workspace</button></div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="block" aria-labelledby="claude-title">
+    <div class="lw-section"><h2 class="lw-section-title" id="claude-title">Connect to Claude</h2></div>
+    <div class="lw-card"><div class="lw-card-body" style="gap:0">
+      <div class="claude-row"><span class="name">Claude desktop app</span><span id="cd-badge"></span>
+        <button class="lw-btn lw-btn-sm lw-btn-secondary" id="cd-go">Connect</button></div>
+      <div class="claude-row"><span class="name">Claude Code</span><span id="cc-badge"></span>
+        <button class="lw-btn lw-btn-sm lw-btn-secondary" id="cc-go">Connect</button></div>
+      <div class="status" id="claude-status" role="status" aria-live="polite"></div>
+    </div></div>
+    <p class="note" style="margin-top:var(--space-3)">After connecting, quit the Claude desktop app fully (from the tray icon) and open it again. Works the same for your work and personal Claude accounts. Claude on the web and phone can't reach connectors on this computer.</p>
+  </section>
+</main>
+
+<script>
+const KEY = "__SB_KEY__";
+const $ = id => document.getElementById(id);
+let S = null;
+
+async function api(path, body) {
+  const opt = { headers: { "X-Switchboard-Key": KEY } };
+  if (body !== undefined) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  const r = await fetch(path, opt);
+  const d = await r.json().catch(() => ({ error: "No answer from Switchboard. Is its window still open?" }));
+  if (!r.ok) throw new Error(d.error || "Something went wrong.");
+  return d;
+}
+
+function badge(tone, word) {
+  const b = document.createElement("span");
+  b.className = "lw-badge lw-badge-" + tone;
+  b.innerHTML = '<span class="lw-badge-dot"></span>';
+  b.append(word);
+  return b;
+}
+function status(el, tone, word, msg) {
+  el = typeof el === "string" ? $(el) : el;
+  el.innerHTML = "";
+  if (!tone) return;
+  const t = document.createElement("span"); t.textContent = msg || "";
+  el.append(badge(tone, word), t);
+}
+async function busy(btn, fn) {
+  btn.disabled = true;
+  try { await fn(); } finally { btn.disabled = false; }
+}
+
+function render() {
+  $("ver").textContent = "v" + S.version;
+  if (S.app_mode) $("quit").textContent = "Close";
+  const list = $("acc-list");
+  list.innerHTML = "";
+  $("acc-count").textContent = S.accounts.length;
+  if (!S.accounts.length) {
+    list.innerHTML = '<div class="lw-card"><div class="lw-empty"><p class="lw-empty-title">No accounts yet</p><p class="lw-empty-body">Add a GitHub, Google Drive or Notion account below. Add the same service twice to keep work and personal side by side.</p></div></div>';
+  } else {
+    const wrap = document.createElement("div"); wrap.className = "lw-table-wrap";
+    const t = document.createElement("table"); t.className = "lw-table";
+    t.innerHTML = "<thead><tr><th>Service</th><th>Name</th><th>Signed in as</th><th></th></tr></thead>";
+    const tb = document.createElement("tbody");
+    for (const a of S.accounts) {
+      const tr = document.createElement("tr");
+      const c = (cls, txt) => { const td = document.createElement("td"); td.className = cls; td.textContent = txt; return td; };
+      tr.append(c("svc", a.service_name), c("lbl", a.label), c("who", a.identity));
+      const td = document.createElement("td");
+      const acts = document.createElement("div"); acts.className = "acts";
+      const st = document.createElement("span"); st.className = "status"; st.style.minHeight = "0";
+      const test = document.createElement("button"); test.className = "lw-btn lw-btn-sm lw-btn-ghost"; test.textContent = "Test";
+      test.onclick = () => busy(test, async () => {
+        status(st, "info", "Checking");
+        try { const d = await api("/api/accounts/test", { service: a.service, label: a.label }); status(st, "success", "Works", ""); st.title = d.identity; }
+        catch (e) { status(st, "danger", "Failed", ""); st.title = e.message; alertRow(tr, e.message); }
+      });
+      const rm = document.createElement("button"); rm.className = "lw-btn lw-btn-sm lw-btn-ghost"; rm.textContent = "Remove";
+      rm.onclick = () => {
+        if (rm.dataset.armed) {
+          busy(rm, async () => { S = (await api("/api/accounts/remove", { service: a.service, label: a.label })).state; render(); });
+        } else { rm.dataset.armed = "1"; rm.textContent = "Remove " + a.label + "?"; rm.className = "lw-btn lw-btn-sm lw-btn-danger";
+          setTimeout(() => { if (rm.isConnected) { delete rm.dataset.armed; rm.textContent = "Remove"; rm.className = "lw-btn lw-btn-sm lw-btn-ghost"; } }, 4000); }
+      };
+      acts.append(st, test, rm); td.append(acts); tr.append(td); tb.append(tr);
+    }
+    t.append(tb); wrap.append(t); list.append(wrap);
+  }
+  $("g-client-missing").hidden = S.google_client;
+  $("g-client-ok").hidden = !S.google_client;
+  const cd = $("cd-badge"); cd.innerHTML = ""; cd.append(S.claude.desktop ? badge("success", "Connected") : badge("neutral", "Not connected"));
+  const cc = $("cc-badge"); cc.innerHTML = ""; cc.append(S.claude.code ? badge("success", "Connected") : badge("neutral", "Not connected"));
+  $("cd-go").textContent = S.claude.desktop ? "Connect again" : "Connect";
+  $("cc-go").textContent = S.claude.code ? "Connect again" : "Connect";
+}
+function alertRow(tr, msg) {
+  const next = tr.nextElementSibling;
+  if (next && next.classList.contains("err")) next.remove();
+  const r = document.createElement("tr"); r.className = "err";
+  const td = document.createElement("td"); td.colSpan = 4; td.className = "who"; td.textContent = msg;
+  r.append(td); tr.after(r);
+}
+
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-tab]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  document.querySelectorAll(".pane").forEach(p => p.hidden = p.id !== "pane-" + b.dataset.tab);
+});
+
+function tokenAdder(service, prefix, word) {
+  $(prefix + "-add").onclick = () => busy($(prefix + "-add"), async () => {
+    status(prefix + "-status", "info", "Checking", "Trying the token with " + word + ".");
+    try {
+      const d = await api("/api/accounts", { service, label: $(prefix + "-label").value, token: $(prefix + "-token").value });
+      S = d.state; render();
+      $(prefix + "-label").value = ""; $(prefix + "-token").value = "";
+      status(prefix + "-status", "success", "Added", d.account.label + " signs in as " + d.account.identity + ".");
+    } catch (e) { status(prefix + "-status", "danger", "Not added", e.message); }
+  });
+}
+tokenAdder("github", "gh", "GitHub");
+tokenAdder("notion", "no", "Notion");
+
+$("g-json").addEventListener("dragover", e => e.preventDefault());
+$("g-json").addEventListener("drop", e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  f.text().then(t => $("g-json").value = t);
+});
+$("g-save").onclick = () => busy($("g-save"), async () => {
+  try { S = (await api("/api/google/client", { json: $("g-json").value })).state; $("g-json").value = ""; render(); }
+  catch (e) { status("g-client-status", "danger", "Not saved", e.message); }
+});
+$("g-replace").onclick = () => { $("g-client-missing").hidden = false; $("g-client-ok").hidden = true; };
+$("g-start").onclick = () => busy($("g-start"), async () => {
+  try {
+    const label = $("g-label").value.trim().toLowerCase();
+    const d = await api("/api/google/start", { label, hint: $("g-hint").value });
+    if (!S.app_mode) { location.href = d.url; return; }
+    await api("/api/open", { url: d.url });  // Google won't sign in inside an app window, so use the browser
+    status("g-status", "info", "Waiting", "Finish signing in in your browser. This updates by itself.");
+    const t0 = Date.now();
+    const poll = setInterval(async () => {
+      try {
+        S = await api("/api/state"); render();
+        if (S.accounts.some(a => a.service === "google" && a.label === label)) {
+          clearInterval(poll); status("g-status", "success", "Added", "Signed in the " + label + " Google account.");
+        } else if (Date.now() - t0 > 10 * 60 * 1000) { clearInterval(poll); status("g-status"); }
+      } catch (e) {}
+    }, 3000);
+  }
+  catch (e) { status("g-status", "danger", "Can't start", e.message); }
+});
+
+let GB_SECRET = "";
+$("gb-make").onclick = () => busy($("gb-make"), async () => {
+  try {
+    const d = await api("/api/google/bridge/new", {});
+    GB_SECRET = d.secret; $("gb-script").value = d.script; $("gb-steps").hidden = false; status("gb-status"); status("gb-done");
+  } catch (e) { status("gb-status", "danger", "Failed", e.message); }
+});
+$("gb-copy").onclick = async () => {
+  try { await api("/api/copy", { text: $("gb-script").value }); $("gb-copy").textContent = "Copied"; }
+  catch (e) { $("gb-script").select(); document.execCommand("copy"); $("gb-copy").textContent = "Copied"; }
+};
+$("gb-add").onclick = () => busy($("gb-add"), async () => {
+  status("gb-status", "info", "Checking", "Asking your bridge for Drive access.");
+  try {
+    const d = await api("/api/google/bridge/add", { label: $("gb-label").value, url: $("gb-url").value, secret: GB_SECRET });
+    S = d.state; render();
+    GB_SECRET = ""; $("gb-script").value = ""; $("gb-url").value = ""; $("gb-label").value = ""; $("gb-steps").hidden = true;
+    $("gb-copy").textContent = "Copy script";
+    status("gb-status");
+    status("gb-done", "success", "Added", d.account.label + " is " + d.account.identity + ". Add your other Google account the same way.");
+  } catch (e) { status("gb-status", "danger", "Not added", e.message); }
+});
+
+$("cd-go").onclick = () => busy($("cd-go"), async () => {
+  try { const d = await api("/api/claude/desktop", {}); S = d.state; render(); status("claude-status", "success", "Done", "Quit and reopen the Claude desktop app to load it."); }
+  catch (e) { status("claude-status", "danger", "Failed", e.message); }
+});
+$("cc-go").onclick = () => busy($("cc-go"), async () => {
+  try { const d = await api("/api/claude/code", {}); S = d.state; render(); status("claude-status", "success", "Done", "New Claude Code sessions will have it."); }
+  catch (e) { status("claude-status", "danger", "Failed", e.message); }
+});
+
+$("quit").onclick = async () => {
+  try { await api("/api/quit", {}); } catch (e) {}
+  document.querySelector("main").innerHTML = '<div class="head"><h1 class="lw-display">All set.</h1><p class="lw-lede">You can close this tab. Open Switchboard accounts again any time to add or remove accounts.</p></div>';
+};
+
+// Pick up accounts added elsewhere (another window, the command line, or Claude) without a restart.
+async function refresh() {
+  try {
+    const next = await api("/api/state");
+    if (JSON.stringify(next.accounts) !== JSON.stringify(S && S.accounts)) { S = next; render(); } else { S = next; }
+  } catch (e) {}
+}
+setInterval(refresh, 5000);
+window.addEventListener("focus", refresh);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+(async () => {
+  try { S = await api("/api/state"); render(); } catch (e) { $("acc-list").textContent = e.message; }
+  const added = new URLSearchParams(location.search).get("added");
+  if (added) {
+    document.querySelector('[data-tab="google"]').click();
+    status("g-status", "success", "Added", "Signed in the " + added.split(":")[1] + " Google account.");
+    history.replaceState(null, "", "/?k=" + KEY);
+  }
+})();
+</script>
+</body>
+</html>

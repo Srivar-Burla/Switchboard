@@ -1,0 +1,14 @@
+# Made on each computer by the installer, never committed
+.venv/
+__pycache__/
+*.pyc
+*.log
+Switchboard.app/
+*.zip
+.DS_Store
+Thumbs.db
+# Never commit secrets
+*.key
+*.env
+secrets-INSECURE.json
+accounts.json
