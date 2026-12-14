@@ -11,6 +11,9 @@ function authorize() {
   // Never runs; these lines make Google ask for Drive read+write, Gmail and Calendar access.
   if (root === null) { DriveApp.createFile("x", "x"); GmailApp.createDraft("x", "x", "x"); CalendarApp.getDefaultCalendar().createEvent("x", new Date(), new Date()); }
   Logger.log("Authorized for " + Session.getEffectiveUser().getEmail());
+  // These fail if a box was left unticked on Google's permission screen; run again and tick every box.
+  Logger.log("Gmail: " + GmailApp.getInboxUnreadCount() + " unread");
+  Logger.log("Calendar: " + CalendarApp.getDefaultCalendar().getName());
 }
 
 function doPost(e) {
