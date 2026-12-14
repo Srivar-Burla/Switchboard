@@ -1,6 +1,6 @@
 # Switchboard
 
-One local connector that gives Claude your work **and** personal accounts for GitHub, Google Drive, Gmail and Notion, side by side. You manage accounts in Switchboard's own window, like any other desktop app. It runs on your own computer. The Claude desktop app and Claude Code start it for you, and it works the same whichever Claude account (work or personal) you're signed in to.
+One local connector that gives Claude your work **and** personal accounts for GitHub, Google Drive, Gmail, Google Calendar and Notion, side by side. You manage accounts in Switchboard's own window, like any other desktop app. It runs on your own computer. The Claude desktop app and Claude Code start it for you, and it works the same whichever Claude account (work or personal) you're signed in to.
 
 Tokens are kept in the operating system's credential store (Windows Credential Manager, or Keychain on a Mac). Nothing is sent anywhere except to GitHub, Google and Notion themselves.
 
@@ -43,13 +43,13 @@ Open **Switchboard**. Give each account a short name, like `work` or `personal`.
 
 Then choose **Sign in with Google** once per Google account. The sign-in opens in your browser (Google doesn't allow it inside app windows) and Switchboard picks it up by itself. Google will warn that it hasn't verified the app; that's expected, because the app is yours. Choose Advanced, then Go to Switchboard. Switchboard can read and write Drive.
 
-**No Google Cloud project?** Use the **Google bridge** (Drive and Gmail) on the Google tab instead. For each Google account, Switchboard writes a short Apps Script for you to paste at script.google.com, run once, and deploy as a web app. It hands Switchboard a short-lived Google key when asked with a secret kept on your computer. A Workspace admin can block Apps Script or web apps open to Anyone.
+**No Google Cloud project?** Use the **Google bridge** (Drive, Gmail and Calendar) on the Google tab instead. For each Google account, Switchboard writes a short Apps Script for you to paste at script.google.com, run once, and deploy as a web app. It hands Switchboard a short-lived Google key when asked with a secret kept on your computer. A Workspace admin can block Apps Script or web apps open to Anyone.
 
 **Notion:** for each workspace, create an internal integration at notion.so/profile/integrations with read content access, and copy its secret. In Notion, add the integration to each top-level page Claude should see (... then Connections).
 
 ## What Claude can do
 
-GitHub and Notion are read-only. Google Drive can also be written to, and Gmail (same Google accounts) can read, label, draft and send.
+GitHub and Notion are read-only. Google Drive can also be written to, Gmail (same Google accounts) can read, label, draft and send, and Google Calendar can read, add, change and delete events and answer invitations.
 
 | Tool | What it does |
 | --- | --- |
@@ -70,6 +70,9 @@ GitHub and Notion are read-only. Google Drive can also be written to, and Gmail 
 | `gmail_search`, `gmail_read_thread`, `gmail_list_labels` | Searches and reads mail across Google accounts |
 | `gmail_modify_thread` | Archives, marks read, stars or labels a thread |
 | `gmail_create_draft`, `gmail_send_draft` | Saves a draft (or reply); sends it only after you say so |
+| `calendar_list_calendars`, `calendar_events`, `calendar_get_event` | Lists calendars and events across Google accounts |
+| `calendar_create_event`, `calendar_update_event`, `calendar_delete_event` | Adds, changes or deletes events; guests are only emailed when you say so |
+| `calendar_respond` | Answers an invitation yes, no or maybe |
 | `notion_search` | Searches pages and databases across workspaces |
 | `notion_read_page` | Reads a page as text, or a database's rows |
 

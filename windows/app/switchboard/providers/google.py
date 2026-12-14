@@ -21,7 +21,7 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 DRIVE = "https://www.googleapis.com/drive/v3"
 SCOPES = ("openid email https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/gmail.modify "
-          "https://www.googleapis.com/auth/gmail.compose")
+          "https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/calendar")
 UPLOAD = "https://www.googleapis.com/upload/drive/v3"
 
 _access: dict[str, tuple[str, float]] = {}

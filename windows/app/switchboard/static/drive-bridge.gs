@@ -1,5 +1,5 @@
 /**
- * Switchboard Google bridge (Drive and Gmail). Runs as you, in your own Google account.
+ * Switchboard Google bridge (Drive, Gmail and Calendar). Runs as you, in your own Google account.
  * It hands Switchboard (on your Mac) a short-lived Drive access token, and only
  * when the request carries the secret below, which Switchboard keeps in Keychain.
  */
@@ -8,8 +8,8 @@ const SWITCHBOARD_SECRET = "__SECRET__";
 // Step 1: pick "authorize" next to Run (it is picked already), choose Run, and allow access.
 function authorize() {
   const root = DriveApp.getRootFolder();
-  // Never runs; these lines make Google ask for Drive read+write and Gmail access.
-  if (root === null) { DriveApp.createFile("x", "x"); GmailApp.createDraft("x", "x", "x"); }
+  // Never runs; these lines make Google ask for Drive read+write, Gmail and Calendar access.
+  if (root === null) { DriveApp.createFile("x", "x"); GmailApp.createDraft("x", "x", "x"); CalendarApp.getDefaultCalendar().createEvent("x", new Date(), new Date()); }
   Logger.log("Authorized for " + Session.getEffectiveUser().getEmail());
 }
 

@@ -13,7 +13,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from . import __version__, store
-from .providers import github, gmail, google, notion
+from .providers import gcalendar, github, gmail, google, notion
 
 logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
 
@@ -23,7 +23,10 @@ result with the account it came from. Tools that read one item need the account 
 GitHub and Notion are read-only. Google Drive can also write: create files and folders, upload a
 local file, replace a file's text, rename or move, and move to trash. Gmail (same Google accounts) can
 search and read mail, label or archive threads, create drafts, and send a draft. Show the person a draft
-and get their yes before gmail_send_draft. Say which account to write to."""
+and get their yes before gmail_send_draft. Google Calendar (same accounts) can list calendars and events,
+create, change or delete events, and answer invitations. Anything that emails other people (adding guests
+with notify_guests, answering an invite, deleting a meeting with guests) needs the person's yes first.
+Say which account to write to."""
 
 mcp = MCPServer("switchboard", title="Switchboard", version=__version__, instructions=INSTRUCTIONS)
 RO = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
@@ -322,6 +325,84 @@ async def gmail_send_draft(account: str, draft_id: str) -> str:
     """Send a draft made with gmail_create_draft. Only after the person has seen the draft and said to send it."""
     label = _one("google", account)
     return _dump(await gmail.send_draft(label, draft_id))
+
+
+# ---------- Google Calendar (same Google accounts) ----------
+
+@mcp.tool(annotations=RO)
+@safe
+async def calendar_list_calendars(account: str = "all") -> str:
+    """List the calendars each Google account can see (its own, shared and subscribed), with their ids."""
+    return await _fan_out("google", account, lambda l: gcalendar.calendars(l))
+
+
+@mcp.tool(annotations=RO)
+@safe
+async def calendar_events(account: str = "all", start: str | None = None, end: str | None = None,
+                          query: str | None = None, calendar: str | None = None, limit: int = 50) -> str:
+    """List events in a time window, soonest first. Repeating events are expanded.
+
+    start/end: ISO date or date-time (e.g. "2026-12-15" or "2026-12-15T09:00"); default today to 7 days on,
+    in the Mac's time zone. query: free text matched against title, description, place and guests.
+    calendar: a calendar id from calendar_list_calendars (default the account's main calendar).
+    """
+    return await _fan_out("google", account, lambda l: gcalendar.events(l, start, end, query, calendar, limit))
+
+
+@mcp.tool(annotations=RO)
+@safe
+async def calendar_get_event(account: str, event_id: str, calendar: str | None = None) -> str:
+    """Read one event in full: description, guests and their answers, Meet link, repeat rule."""
+    label = _one("google", account)
+    return _dump(await gcalendar.get_event(label, event_id, calendar))
+
+
+@mcp.tool(annotations=RW)
+@safe
+async def calendar_create_event(account: str, title: str, start: str, end: str | None = None,
+                                description: str | None = None, location: str | None = None,
+                                attendees: list[str] | None = None, add_meet: bool = False,
+                                notify_guests: bool = False, calendar: str | None = None) -> str:
+    """Create an event. start/end: "2026-12-15" for all day, or a date-time like "2026-12-15T15:00"
+    (Mac's time zone unless an offset is given). end defaults to one hour later (or one day for all day).
+
+    attendees: guest emails. notify_guests=True emails them the invite; get the person's yes first.
+    add_meet=True adds a Google Meet link.
+    """
+    label = _one("google", account)
+    return _dump(await gcalendar.create_event(label, title, start, end, calendar, description, location,
+                                              attendees, add_meet, notify_guests))
+
+
+@mcp.tool(annotations=RW)
+@safe
+async def calendar_update_event(account: str, event_id: str, title: str | None = None, start: str | None = None,
+                                end: str | None = None, description: str | None = None,
+                                location: str | None = None, attendees: list[str] | None = None,
+                                notify_guests: bool = False, calendar: str | None = None) -> str:
+    """Change an event. Only the fields given change; attendees replaces the whole guest list.
+    notify_guests=True emails guests about the change; get the person's yes first.
+    """
+    label = _one("google", account)
+    return _dump(await gcalendar.update_event(label, event_id, calendar, title, start, end, description,
+                                              location, attendees, notify_guests))
+
+
+@mcp.tool(annotations=RW)
+@safe
+async def calendar_respond(account: str, event_id: str, response: str, calendar: str | None = None) -> str:
+    """Answer an invitation: response is "yes", "no" or "maybe". The organizer is told, so get the person's yes first."""
+    label = _one("google", account)
+    return _dump(await gcalendar.respond(label, event_id, calendar, response))
+
+
+@mcp.tool(annotations=RW_DESTRUCTIVE)
+@safe
+async def calendar_delete_event(account: str, event_id: str, notify_guests: bool = False,
+                                calendar: str | None = None) -> str:
+    """Delete an event. Confirm with the person first. notify_guests=True emails guests that it's cancelled."""
+    label = _one("google", account)
+    return _dump(await gcalendar.delete_event(label, event_id, calendar, notify_guests))
 
 
 # ---------- Notion ----------
