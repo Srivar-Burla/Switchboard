@@ -86,6 +86,10 @@ Search tools look in every account unless you name one, and label each result wi
 - **Tokens expire.** When one does, Claude will say so. Add the account again under the same name.
 - Command line: `sb.py list` prints accounts, `sb.py connect` reconnects to Claude, `sb.py app` opens the window, and `sb.py accounts` opens the same page in a browser instead.
 
+## Updates
+
+Switchboard updates itself from this repository's GitHub Releases. While its window is open it looks shortly after opening and then every few hours, tells you when a new version is out, and **Update now** reinstalls Switchboard in place and reopens it. Turn the automatic check off, or check right away, under **Updates** in the top bar. Publishing a release is described in [RELEASING.md](RELEASING.md).
+
 ## Remove it
 
 Remove each account on the page (this deletes its token from the credential store). Then delete `switchboard` from `mcpServers` in the Claude desktop config (Settings, Developer, Edit Config), run `claude mcp remove --scope user switchboard`, and delete the install folder and shortcuts.

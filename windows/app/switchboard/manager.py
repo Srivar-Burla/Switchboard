@@ -17,7 +17,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import __version__, claude_config, store
+from . import REPO, __version__, claude_config, store, updater
 from .providers import github, google, notion
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -41,6 +41,76 @@ class App:
 
 APP = App()
 IDLE_SECONDS = 30 * 60
+
+
+# ---------- in-app updates (updater.py does the work; static/linework/updates.js shows it) ----------
+ROOT = Path(__file__).resolve().parents[2]   # the install folder: app/, .venv
+WIN = sys.platform == "win32"
+MAC = sys.platform == "darwin"
+
+
+def _mac_bundle() -> str:
+    for apps in ("/Applications", os.path.expanduser("~/Applications")):
+        if os.path.isdir(os.path.join(apps, "Switchboard.app")):
+            return os.path.join(apps, "Switchboard.app")
+    return "/Applications/Switchboard.app"
+
+
+def _update_plan(top: Path) -> "updater.Plan":
+    """How a downloaded release replaces this install: the release's own installer, run again
+    on this folder without prompts."""
+    if WIN:
+        return updater.Plan(
+            items=["app", "README.md"],
+            install=['powershell -NoProfile -ExecutionPolicy Bypass -File "%NEW%\\windows\\install.ps1" -Target "%ROOT%"',
+                     "if errorlevel 1 goto restore"],
+            check="app\\sb.py",
+            start='start "" /D "%APP%app" "%APP%.venv\\Scripts\\pythonw.exe" "%APP%app\\sb.py" app',
+            unattended="SWITCHBOARD_UNATTENDED", marker="windows/install.ps1")
+    bundle = _mac_bundle()
+    q = "'" + bundle.replace("'", "'\\''") + "'"
+    return updater.Plan(
+        items=["app", "README.md", "Switchboard accounts.command", bundle],
+        install=['/bin/bash "$NEW/mac/install.sh" "$DIR" </dev/null || restore'],
+        check="app/sb.py", start=f"open {q}",
+        unattended="SWITCHBOARD_UNATTENDED", marker="mac/install.sh")
+
+
+def _can_update() -> str | None:
+    if not (WIN or MAC):
+        return "Updates work on Windows and macOS only."
+    if not (ROOT / ".venv").is_dir() or not (ROOT / "app" / "sb.py").is_file():
+        return "Switchboard can only update itself when it runs from its install folder. Update by hand this time."
+    return None
+
+
+UPDATES = updater.Updater("Switchboard", REPO, __version__, ROOT, _update_plan, _can_update)
+
+
+def _quit() -> None:
+    if APP.on_quit:
+        APP.on_quit()
+    elif APP.server:
+        APP.server.shutdown()
+
+
+def update_call(name: str, arg) -> dict:
+    if name == "state":
+        return UPDATES.state()
+    if name == "check":
+        return UPDATES.check()
+    if name == "set_auto":
+        return UPDATES.set_auto(bool(arg))
+    if name == "install":
+        res = UPDATES.install()
+        if res.get("ok"):
+            updater.quit_soon(_quit)
+        return res
+    if name == "open_page":
+        if isinstance(arg, str) and arg.startswith("https://github.com/"):
+            webbrowser.open(arg)
+        return {"ok": True}
+    raise ValueError("Unknown update call.")
 
 
 def _run(coro):
@@ -241,6 +311,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/copy":
                 _copy(body.get("text", ""))
                 return self._json(200, {"ok": True})
+            if path.startswith("/api/update/"):
+                return self._json(200, update_call(path[len("/api/update/"):], body.get("arg")))
             if path == "/api/quit":
                 self._json(200, {"ok": True})
                 if APP.on_quit:

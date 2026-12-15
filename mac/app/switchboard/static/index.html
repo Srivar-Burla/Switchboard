@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,wght@1,400&display=swap">
 <link rel="stylesheet" href="/static/linework/tokens.css">
 <link rel="stylesheet" href="/static/linework/bundle.css">
+<script src="/static/linework/updates.js"></script>
 <style>
   /* Layout for this tool only. Every value is a Linework token. */
   body { margin: 0; }
@@ -37,15 +38,17 @@
   .steps a, .note a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line-control); }
   .note { margin: 0; color: var(--ink-muted); font-size: 12px; line-height: 16px; max-width: var(--prose-max); }
   .client-ok { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  .bar-end { display: flex; align-items: center; gap: var(--space-1); }
 </style>
 </head>
 <body>
 <header class="lw-topbar">
   <span class="lw-brand">Switchboard <span class="lw-brand-ver" id="ver">v1.0.0</span></span>
-  <button class="lw-btn lw-btn-sm lw-btn-ghost" id="quit">Done</button>
+  <span class="bar-end"><span id="updates-slot"></span><button class="lw-btn lw-btn-sm lw-btn-ghost" id="quit">Done</button></span>
 </header>
 
 <main class="page">
+  <div id="updates-banner"></div>
   <div class="head lw-enter">
     <h1 class="lw-display">Every account, one <em>connector.</em></h1>
     <p class="lw-lede">Add your work and personal accounts here. Claude sees all of them through Switchboard, whichever Claude account you're signed in to. Tokens stay in this computer's credential store.</p>
@@ -358,6 +361,9 @@ window.addEventListener("focus", refresh);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 (async () => {
   try { S = await api("/api/state"); render(); } catch (e) { $("acc-list").textContent = e.message; }
+  // In-app updates from GitHub Releases (static/linework/updates.js).
+  LwUpdates.init({ call: async (name, arg) => api("/api/update/" + name, { arg: arg === undefined ? null : arg }),
+                   slot: $("updates-slot"), banner: $("updates-banner") });
   const added = new URLSearchParams(location.search).get("added");
   if (added) {
     document.querySelector('[data-tab="google"]').click();

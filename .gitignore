@@ -12,3 +12,6 @@ Thumbs.db
 *.env
 secrets-INSECURE.json
 accounts.json
+updates.json
+update-pending.txt
+update.log

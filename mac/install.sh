@@ -2,10 +2,12 @@
 # Switchboard installer for macOS.
 # Copies the app, makes a private Python environment, makes Switchboard.app (its own window),
 # connects it to the Claude desktop app and Claude Code, and opens it.
+# SWITCHBOARD_UNATTENDED=1 (set when Switchboard updates itself) skips opening it at the end.
 set -euo pipefail
 TARGET="${1:-$HOME/Applications/Switchboard}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$HERE/../app"; [ -d "$SRC" ] || SRC="$HERE/app"
+VERSION="$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' "$SRC/switchboard/__init__.py")"
 
 PY=""
 for c in python3.14 python3.13 python3.12 python3.11 python3.10 python3 \
@@ -27,15 +29,15 @@ APPS=/Applications; [ -w "$APPS" ] || APPS="$HOME/Applications"
 APP="$APPS/Switchboard.app"
 echo "Making $APP"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>Switchboard</string>
   <key>CFBundleDisplayName</key><string>Switchboard</string>
   <key>CFBundleIdentifier</key><string>local.linework.switchboard</string>
-  <key>CFBundleVersion</key><string>1.4.0</string>
-  <key>CFBundleShortVersionString</key><string>1.4.0</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>Switchboard</string>
   <key>CFBundleIconFile</key><string>Switchboard</string>
@@ -78,6 +80,7 @@ xattr -dr com.apple.quarantine "$TARGET" "$APP" 2>/dev/null || true
 printf '#!/bin/bash\nopen "%s"\n' "$APP" > "$TARGET/Switchboard accounts.command"; chmod +x "$TARGET/Switchboard accounts.command"
 
 "$TARGET/.venv/bin/python" "$TARGET/app/sb.py" connect
+if [ -n "${SWITCHBOARD_UNATTENDED:-}" ]; then echo "Switchboard updated in $TARGET."; exit 0; fi
 open "$APP"
 echo "Done. Switchboard is in $APPS (drag it to the Dock to keep it handy)."
 echo "Quit Claude (Cmd+Q) and reopen it to load Switchboard."
