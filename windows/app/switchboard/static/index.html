@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/static/linework/tokens.css">
 <link rel="stylesheet" href="/static/linework/bundle.css">
 <script src="/static/linework/updates.js"></script>
+<script src="/static/linework/about.js"></script>
 <style>
   /* Layout for this tool only. Every value is a Linework token. */
   body { margin: 0; }
@@ -44,7 +45,7 @@
 <body>
 <header class="lw-topbar">
   <span class="lw-brand">Switchboard <span class="lw-brand-ver" id="ver">v1.0.0</span></span>
-  <span class="bar-end"><span id="updates-slot"></span><button class="lw-btn lw-btn-sm lw-btn-ghost" id="quit">Done</button></span>
+  <span class="bar-end"><span id="about-slot"></span><span id="updates-slot"></span><button class="lw-btn lw-btn-sm lw-btn-ghost" id="quit">Done</button></span>
 </header>
 
 <main class="page">
@@ -364,6 +365,37 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) refr
   // In-app updates from GitHub Releases (static/linework/updates.js).
   LwUpdates.init({ call: async (name, arg) => api("/api/update/" + name, { arg: arg === undefined ? null : arg }),
                    slot: $("updates-slot"), banner: $("updates-banner") });
+  // "About & how to use" (static/linework/about.js): the About button, F1 or "?".
+  const openPage = url => api("/api/update/open_page", { arg: url });
+  LwAbout.init({
+    slot: $("about-slot"),
+    name: "Switchboard",
+    version: () => (S && S.version) || "",
+    tagline: "Every account, one *connector*: lets Claude use your work and personal accounts together.",
+    what: [
+      "Holds several GitHub, Google (Drive, Gmail, Calendar) and Notion accounts at once, each with a short name like work or personal.",
+      "Plugs into the Claude desktop app and Claude Code on this computer, whichever Claude account is signed in.",
+      "Lets Claude search across every account at once, or read and act on one by name.",
+      "GitHub and Notion are read-only. Drive, Gmail and Calendar can make changes, and Claude shows you an email draft and waits for your yes before sending.",
+      "Keeps tokens in this computer's Keychain or Credential Manager. Nothing goes anywhere except GitHub, Google and Notion.",
+    ],
+    steps: [
+      ["Add an account", "Under Add an account, pick GitHub, Google or Notion, give it a short name (work, personal) and follow the numbered steps on that tab."],
+      ["Google needs a bridge once per account", "Choose Make my script, paste it at script.google.com, allow access and deploy it, then paste the web app URL back here."],
+      ["Connect to Claude", "Under Connect to Claude, choose Connect for the Claude desktop app and Claude Code. Then quit the Claude desktop app fully and open it again."],
+      ["Ask Claude", "Try \u201csearch my work and personal Drive for the Q3 plan\u201d or \u201cshow my calendar for tomorrow on the work account\u201d. Claude names the account it used."],
+    ],
+    tips: [
+      "Choose Test next to an account to check it still works. If it fails, remove it and add it again with a fresh token or script.",
+      "Use a browser window with only that Google account signed in when setting up its bridge; mixed sign-ins often fail silently.",
+      "To cut an account off, remove it here. For a Google bridge, also delete its deployment at script.google.com.",
+      "Claude on the web or on a phone can't reach Switchboard: it only runs on this computer.",
+    ],
+    repo: "Srivar-Burla/Switchboard",
+    license: "MIT",
+    openLink: openPage,
+    updates: () => LwUpdates.open(),
+  });
   const added = new URLSearchParams(location.search).get("added");
   if (added) {
     document.querySelector('[data-tab="google"]').click();

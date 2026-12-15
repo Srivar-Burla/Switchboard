@@ -67,3 +67,7 @@ These entries were reconstructed on 14 December 2026 from the repository's commi
 **Google's consent screen can grant some permissions and not others, and the bridge did not notice.** Google now shows Drive, Gmail and Calendar as separate checkboxes, and a box left unticked still lets the script's authorize step finish, so a partial grant looked like success and failed later inside Claude. Four minutes after 1.4.0, `authorize` was changed to also read the unread count and the default calendar's name. Both calls fail if their permission is missing, so the problem now shows at setup time, and the steps in the app say to tick every box. On the next try the work Calendar worked: three calendars and the coming week's events were listed, and a test event was created, renamed and deleted.
 
 **What is still open.** My personal Google account is not connected to the bridge yet, the Windows installer is untested against the windowed app, and the AI sources from Entry 9 are a plan only.
+
+## Entry 13: About and how to use (15 December 2026)
+
+**I asked for a quick way to see what each app is, what it does and how to use it.** Switchboard 1.5.1 has an **About** button in the top bar (also F1 or ?) that opens a Linework card: what Switchboard is, what it can and can't do with each service, four steps from adding an account to asking Claude, a few things worth knowing, the version, the license, a GitHub link and Check for updates. The card comes from `static/linework/about.js`, the same file in every app that has a web page, with each app passing its own words.
