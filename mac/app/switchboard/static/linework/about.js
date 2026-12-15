@@ -10,7 +10,7 @@
  *     steps: [["Title", "detail"], ...],        // how to use it, in order
  *     keys: [["Ctrl+S", "Save"], ...],          // optional shortcuts; "Mod" shows ⌘ on a Mac, Ctrl elsewhere
  *     tips: ["...", ...],                       // optional "good to know"
- *     repo: "Srivar-Burla/DeckDrop",            // GitHub owner/name
+ *     repo: "Srivar-Burla/DeckDrop",            // optional GitHub owner/name (leave out for a private repo)
  *     license: "MIT",
  *     openLink: url => {},                      // how this app opens a web page (pywebview has no target=_blank)
  *     updates: () => {},                        // optional: opens the app's update check
@@ -145,11 +145,14 @@
 
     const foot = h("div", "lwa-foot");
     const meta = h("span", "lwa-meta");
-    meta.append(`${o.license || "MIT"} license · Open source on `);
-    const gh = h("button", null, "GitHub");
-    gh.type = "button";
-    gh.addEventListener("click", () => link(`https://github.com/${o.repo}`));
-    meta.append(gh);
+    meta.append(`${o.license || "MIT"} license`);
+    if (o.repo) {
+      meta.append(" · Open source on ");
+      const gh = h("button", null, "GitHub");
+      gh.type = "button";
+      gh.addEventListener("click", () => link(`https://github.com/${o.repo}`));
+      meta.append(gh);
+    }
     const right = h("div", "lwa-right");
     if (o.updates) right.append(button("Check for updates", "ghost", () => { close(); o.updates(); }));
     right.append(button("Close", "secondary", close));
