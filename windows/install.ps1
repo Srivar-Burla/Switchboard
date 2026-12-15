@@ -1,6 +1,7 @@
 # Switchboard installer for Windows.
 # Copies the app, makes a private Python environment, adds a "Switchboard" shortcut that opens
 # it in its own window, connects it to the Claude desktop app and Claude Code, and opens it.
+# SWITCHBOARD_UNATTENDED=1 (set when Switchboard updates itself) skips opening it at the end.
 param(
   [string]$Target = "D:\Applications\Tools\Switchboard"
 )
@@ -74,6 +75,11 @@ foreach ($lnkPath in $places) {
 
 # 5. Connect to Claude (desktop app config + Claude Code user scope)
 & $vpy $sb connect
+
+if ($env:SWITCHBOARD_UNATTENDED) {
+  Write-Host "Switchboard updated in $Target."
+  exit 0
+}
 
 # 6. Open Switchboard (its own window; needs Edge WebView2, which comes with Windows 10 and 11)
 Start-Process -FilePath $vpyw -ArgumentList "`"$sb`" app" -WorkingDirectory $appDir
