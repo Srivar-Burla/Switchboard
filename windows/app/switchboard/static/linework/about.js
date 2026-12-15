@@ -16,6 +16,7 @@
  *     updates: () => {},                        // optional: opens the app's update check
  *   })
  *
+ * Any of tagline, what, steps, keys and tips may be a function, read each time the card opens.
  * Opens from the button, F1, or "?" when no text box has focus. LwAbout.open() opens it from code.
  * Styles use Linework tokens and components (lw-btn, lw-dialog, lw-scrim). */
 (function () {
@@ -103,6 +104,8 @@
     if (scrim) return close();
     if (typeof o.version === "function") { try { ver = String(await o.version() || ""); } catch (e) {} }
     else ver = String(o.version || "");
+    const v = x => (typeof x === "function" ? x() : x);
+    const c = { tagline: v(o.tagline), what: v(o.what), steps: v(o.steps), keys: v(o.keys), tips: v(o.tips) };
     lastFocus = document.activeElement;
     scrim = h("div", "lw-scrim");
     const d = h("div", "lw-dialog lwa-dialog");
@@ -113,18 +116,18 @@
     const head = h("div", "lwa-head");
     const title = h("h2", "lwa-name", o.name);
     if (ver) title.append(h("span", "lwa-ver", "v" + ver.replace(/^v/, "")));
-    head.append(title, tagline(o.tagline));
+    head.append(title, tagline(c.tagline));
 
     const body = h("div", "lwa-body");
     const section = (label, el) => { body.append(h("h3", "lwa-h", label), el); };
-    if (o.what && o.what.length) {
+    if (c.what && c.what.length) {
       const ul = h("ul", "lwa-list");
-      o.what.forEach(t => ul.append(h("li", null, t)));
+      c.what.forEach(t => ul.append(h("li", null, t)));
       section("What it does", ul);
     }
-    if (o.steps && o.steps.length) {
+    if (c.steps && c.steps.length) {
       const ol = h("ol", "lwa-steps");
-      o.steps.forEach(([t, dsc]) => {
+      c.steps.forEach(([t, dsc]) => {
         const li = h("li");
         li.append(h("span", "lwa-st", t));
         if (dsc) li.append(h("span", "lwa-sd", dsc));
@@ -132,14 +135,14 @@
       });
       section("How to use it", ol);
     }
-    if (o.keys && o.keys.length) {
+    if (c.keys && c.keys.length) {
       const dl = h("dl", "lwa-keys");
-      o.keys.forEach(([k, what]) => dl.append(keyChips(k), h("dd", null, what)));
+      c.keys.forEach(([k, what]) => dl.append(keyChips(k), h("dd", null, what)));
       section("Shortcuts", dl);
     }
-    if (o.tips && o.tips.length) {
+    if (c.tips && c.tips.length) {
       const ul = h("ul", "lwa-list lwa-tips");
-      o.tips.forEach(t => ul.append(h("li", null, t)));
+      c.tips.forEach(t => ul.append(h("li", null, t)));
       section("Good to know", ul);
     }
 
