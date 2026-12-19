@@ -6,13 +6,15 @@ import json
 import logging
 import sys
 
+import contextvars
 import functools
+import os
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from . import __version__, store
+from . import __version__, profiles, store
 from .providers import gcalendar, github, gmail, google, notion
 
 logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
@@ -35,25 +37,64 @@ RW_DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openW
 MAX_CHARS = 60_000
 
 
+PROFILE = os.environ.get("SWITCHBOARD_PROFILE") or profiles.DEFAULT
+APP_ID = os.environ.get("SWITCHBOARD_APP") or "unknown"
+
+WRITE_TOOLS = {"drive_create_file", "drive_upload_file", "drive_update_file", "drive_rename_move", "drive_trash_file",
+               "gmail_modify_thread", "gmail_create_draft", "gmail_send_draft", "calendar_create_event",
+               "calendar_update_event", "calendar_respond", "calendar_delete_event"}
+SEND_TOOLS = {"gmail_send_draft", "calendar_respond"}  # plus calendar tools when notify_guests=True
+SERVICE_OF = {"github": "github", "drive": "google", "gmail": "google", "calendar": "google", "notion": "notion"}
+
+_need = contextvars.ContextVar("need", default="read")
+
+
+def _prof() -> dict:
+    return profiles.get(PROFILE)
+
+
+def _gate(name: str, kw: dict) -> None:
+    _need.set("write" if name in WRITE_TOOLS else "read")
+    if name in SEND_TOOLS or kw.get("notify_guests"):
+        if not _prof().get("send"):
+            what = "email guests" if kw.get("notify_guests") else "send or answer on the person's behalf"
+            raise ValueError(f"This app's Switchboard profile ({PROFILE}) isn't allowed to {what}. "
+                             "Do it without notifying, or ask the person to change the profile in the Switchboard window.")
+
+
 def safe(fn):
-    """Turn our own errors into messages Claude can read and act on."""
+    """Check the app's profile, log the call, and turn our own errors into messages Claude can read and act on."""
+    name = fn.__name__
+
+    def _log(kw, ok, note=""):
+        profiles.log(APP_ID, PROFILE, name, kw.get("account"), ok, note)
     if asyncio.iscoroutinefunction(fn):
         @functools.wraps(fn)
         async def wrapper(*a, **kw):
             try:
-                return await fn(*a, **kw)
-            except ToolError:
+                _gate(name, kw)
+                out = await fn(*a, **kw)
+                _log(kw, True)
+                return out
+            except ToolError as e:
+                _log(kw, False, str(e))
                 raise
             except Exception as e:
+                _log(kw, False, str(e))
                 raise ToolError(str(e) or type(e).__name__) from e
     else:
         @functools.wraps(fn)
         def wrapper(*a, **kw):
             try:
-                return fn(*a, **kw)
-            except ToolError:
+                _gate(name, kw)
+                out = fn(*a, **kw)
+                _log(kw, True)
+                return out
+            except ToolError as e:
+                _log(kw, False, str(e))
                 raise
             except Exception as e:
+                _log(kw, False, str(e))
                 raise ToolError(str(e) or type(e).__name__) from e
     return wrapper
 
@@ -65,12 +106,25 @@ def _dump(obj) -> str:
     return text
 
 
-def _labels(service: str) -> list[str]:
-    return [a["label"] for a in store.accounts(service)]
+def _labels(service: str, need: str = "read") -> list[str]:
+    prof = _prof()
+    return [a["label"] for a in store.accounts(service) if profiles.allowed(prof, service, a["label"], need)]
 
 
 def _pick(service: str, account: str) -> list[str]:
-    labels = _labels(service)
+    need = _need.get()
+    labels = _labels(service, need)
+    if need == "write":
+        readable = _labels(service, "read")
+        want = (account or "all").strip().lower()
+        if not labels and readable:
+            raise ValueError(f"This app's Switchboard profile ({PROFILE}) can only read {store.SERVICE_NAMES[service]}. "
+                             "Ask the person to allow writing in the Switchboard window if they want this.")
+        if want in readable and want not in labels:
+            raise ValueError(f"This app's Switchboard profile ({PROFILE}) can only read the {want} "
+                             f"{store.SERVICE_NAMES[service]} account. Writable: {', '.join(labels) or 'none'}.")
+    if not labels and store.accounts(service):
+        raise ValueError(f"This app's Switchboard profile ({PROFILE}) gives it no {store.SERVICE_NAMES[service]} accounts.")
     if not labels:
         raise ValueError(f"No {store.SERVICE_NAMES[service]} accounts are added yet. "
                          "Ask the person to open Switchboard accounts and add one.")
@@ -124,11 +178,18 @@ async def _fan_out(service: str, account: str, fn) -> str:
 @safe
 def list_accounts() -> str:
     """List every connected account by service, with the label to pass as `account` and who it signs in as."""
+    prof = _prof()
     by = {}
     for a in store.accounts():
-        by.setdefault(store.SERVICE_NAMES[a["service"]], []).append({"account": a["label"], "signed_in_as": a["identity"]})
+        lv = profiles.level(prof, a["service"], a["label"])
+        if lv == "off":
+            continue
+        by.setdefault(store.SERVICE_NAMES[a["service"]], []).append(
+            {"account": a["label"], "signed_in_as": a["identity"], "access": lv})
     if not by:
-        return "No accounts yet. Ask the person to open Switchboard accounts (Start menu or Desktop) and add some."
+        return ("This app's Switchboard profile gives it no accounts. Ask the person to add accounts or change "
+                "the profile in the Switchboard window.")
+    by["_profile"] = {"name": prof["name"], "can_send": bool(prof.get("send"))}
     return _dump(by)
 
 
@@ -422,5 +483,27 @@ async def notion_read_page(account: str, page: str) -> str:
     return _dump(await notion.read_page(_token("notion", label), page))
 
 
+def _trim_tools() -> None:
+    """Hide tools this app's profile can never use, so the AI isn't offered them."""
+    prof = _prof()
+    if prof["name"] == profiles.DEFAULT:
+        return
+    for tool in list(_TOOL_NAMES):
+        service = SERVICE_OF.get(tool.split("_", 1)[0])
+        if not service:
+            continue
+        need = "write" if tool in WRITE_TOOLS else "read"
+        visible = [a for a in store.accounts(service) if profiles.allowed(prof, service, a["label"], need)]
+        if not visible or (tool in SEND_TOOLS and not prof.get("send")):
+            try:
+                mcp.remove_tool(tool)
+            except Exception:
+                pass
+
+
+_TOOL_NAMES = sorted(WRITE_TOOLS | {n for n in dir() if n.split("_", 1)[0] in SERVICE_OF and callable(globals()[n])})
+
+
 def run() -> None:
+    _trim_tools()
     mcp.run("stdio")

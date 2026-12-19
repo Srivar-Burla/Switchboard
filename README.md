@@ -78,13 +78,21 @@ GitHub and Notion are read-only. Google Drive can also be written to, Gmail (sam
 
 Search tools look in every account unless you name one, and label each result with the account it came from. Ask things like "find my open PRs in both GitHub accounts" or "search my work Drive for the Q3 plan".
 
+## Profiles: what each AI app may reach
+
+Each AI app on your computer can get its own **profile**. In a profile, every account is **Off** (that app can't see it at all), **Read**, or **Write**. **Can send** is a separate switch for anything that reaches other people: sending mail, emailing calendar guests and answering invitations. Accounts added later get the profile's "accounts added later" level. The built-in **Everything** profile gives full access, as before.
+
+Under **Apps** in the window, pick a profile for the Claude desktop app, Claude Code, OpenWork / OpenCode or Cursor and choose Connect. Claude Code can also use a different profile in one folder (for example, work repos on a work-only profile); that folder setting wins over its every-folder one. Changes to a profile apply on the app's next request, without a restart. **Activity** lists every request each app made, including ones its profile refused.
+
+A profile keeps an AI to the accounts you gave it. It isn't a lock against other programs running as you on the same computer, which could start Switchboard with another profile.
+
 ## Good to know
 
 - **Only on this computer.** Claude on the web and on your phone can't reach local connectors.
 - **Work Claude account.** If your company manages Claude, an admin setting can turn off local connectors in the desktop app. If Switchboard doesn't show up under the work account, that's the likely reason.
 - **Work Google account.** A Google Workspace admin can block sign-in to apps they haven't approved. If the work sign-in is refused, ask IT to allow it, or use a token-based service instead.
 - **Tokens expire.** When one does, Claude will say so. Add the account again under the same name.
-- Command line: `sb.py list` prints accounts, `sb.py connect` reconnects to Claude, `sb.py app` opens the window, and `sb.py accounts` opens the same page in a browser instead.
+- Command line: `sb.py list` prints accounts, `sb.py connect` reconnects every app with the profile it already has, `sb.py app` opens the window, and `sb.py accounts` opens the same page in a browser instead.
 
 ## Updates
 

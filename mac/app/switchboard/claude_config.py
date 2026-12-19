@@ -16,12 +16,17 @@ from pathlib import Path
 NAME = "switchboard"
 
 
-def launch_command() -> tuple[str, list[str]]:
+def launch_command(profile: str | None = None, app: str | None = None) -> tuple[str, list[str]]:
     script = Path(__file__).resolve().parent.parent / "sb.py"
     py = Path(sys.executable)
     if py.name.lower() == "pythonw.exe":  # stdio needs the console interpreter
         py = py.with_name("python.exe")
-    return str(py), [str(script), "serve"]
+    args = [str(script), "serve"]
+    if profile and profile != "everything":
+        args += ["--profile", profile]
+    if app:
+        args += ["--app", app]
+    return str(py), args
 
 
 def desktop_config_paths() -> list[Path]:
@@ -53,8 +58,8 @@ def desktop_status() -> bool:
     return False
 
 
-def connect_desktop() -> list[str]:
-    cmd, args = launch_command()
+def connect_desktop(profile: str | None = None) -> list[str]:
+    cmd, args = launch_command(profile, "claude-desktop")
     written = []
     for p in desktop_config_paths():
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -97,14 +102,16 @@ def code_status() -> bool | None:
         return None
 
 
-def connect_code() -> str:
+def connect_code(profile: str | None = None, folder: str | None = None) -> str:
+    """User scope by default; with folder, a local-scope entry that only applies in that folder."""
     cli = _claude_cli()
     if not cli:
         raise RuntimeError("Claude Code wasn't found on this computer. If you install it later, run: " + code_command())
-    cmd, args = launch_command()
-    subprocess.run([cli, "mcp", "remove", "--scope", "user", NAME], capture_output=True, text=True, timeout=60)
-    r = subprocess.run([cli, "mcp", "add", "--scope", "user", NAME, "--", cmd, *args],
-                       capture_output=True, text=True, timeout=60)
+    scope = "local" if folder else "user"
+    cmd, args = launch_command(profile, "claude-code" + ("-folder" if folder else ""))
+    subprocess.run([cli, "mcp", "remove", "--scope", scope, NAME], capture_output=True, text=True, timeout=60, cwd=folder)
+    r = subprocess.run([cli, "mcp", "add", "--scope", scope, NAME, "--", cmd, *args],
+                       capture_output=True, text=True, timeout=60, cwd=folder)
     if r.returncode != 0:
         raise RuntimeError((r.stderr or r.stdout or "claude mcp add failed").strip()[:400])
     return (r.stdout or "Added").strip()

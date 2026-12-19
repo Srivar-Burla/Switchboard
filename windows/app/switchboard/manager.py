@@ -9,6 +9,7 @@ import asyncio
 import json
 import os
 import secrets as pysecrets
+import subprocess
 import sys
 import threading
 import time
@@ -17,7 +18,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import REPO, __version__, claude_config, store, updater
+from . import REPO, __version__, apps, claude_config, profiles, store, updater
 from .providers import github, google, notion
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -125,7 +126,19 @@ def state() -> dict:
         "google_client": bool(store.google_client()),
         "claude": {"desktop": claude_config.desktop_status(), "code": claude_config.code_status(),
                    "code_command": claude_config.code_command()},
+        "profiles": [{"name": n, **p} for n, p in profiles.all_profiles().items()],
+        "apps": apps.catalogue(),
+        "code_folders": apps.code_folders(),
+        "can_pick_folder": sys.platform == "darwin",
     }
+
+
+def _pick_folder() -> str | None:
+    if sys.platform != "darwin":
+        return None
+    r = subprocess.run(["osascript", "-e", 'POSIX path of (choose folder with prompt "Folder for this Claude Code profile")'],
+                       capture_output=True, text=True, timeout=600)
+    return r.stdout.strip().rstrip("/") or None if r.returncode == 0 else None
 
 
 def add_token_account(body: dict) -> dict:
@@ -302,6 +315,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"written": claude_config.connect_desktop(), "state": state()})
             if path == "/api/claude/code":
                 return self._json(200, {"output": claude_config.connect_code(), "state": state()})
+            if path == "/api/profiles/save":
+                profiles.save_profile(body.get("name", ""), body.get("title", ""), body.get("default", "off"),
+                                      bool(body.get("send")), body.get("grants") or {})
+                return self._json(200, {"state": state()})
+            if path == "/api/profiles/delete":
+                profiles.delete_profile(body.get("name", ""))
+                return self._json(200, {"state": state()})
+            if path == "/api/apps/connect":
+                where = apps.connect(body.get("app", ""), body.get("profile", ""), body.get("folder"))
+                return self._json(200, {"where": where, "state": state()})
+            if path == "/api/apps/disconnect":
+                apps.disconnect(body.get("app", ""), body.get("folder"))
+                return self._json(200, {"state": state()})
+            if path == "/api/activity":
+                return self._json(200, {"items": profiles.read_log(int(body.get("limit") or 100), body.get("app") or None)})
+            if path == "/api/pick-folder":
+                return self._json(200, {"folder": _pick_folder()})
             if path == "/api/open":
                 url = body.get("url", "")
                 if not url.startswith(("https://", f"{APP.base()}/")):

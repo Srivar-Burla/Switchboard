@@ -52,7 +52,7 @@
   <div id="updates-banner"></div>
   <div class="head lw-enter">
     <h1 class="lw-display">Every account, one <em>connector.</em></h1>
-    <p class="lw-lede">Add your work and personal accounts here. Claude sees all of them through Switchboard, whichever Claude account you're signed in to. Tokens stay in this computer's credential store.</p>
+    <p class="lw-lede">Add your work and personal accounts here. Your AI apps reach them through Switchboard, and a profile decides which accounts each app may use. Tokens stay in this computer's credential store.</p>
   </div>
 
   <section class="block" aria-labelledby="acc-title">
@@ -165,16 +165,38 @@
     </div></div>
   </section>
 
-  <section class="block" aria-labelledby="claude-title">
-    <div class="lw-section"><h2 class="lw-section-title" id="claude-title">Connect to Claude</h2></div>
-    <div class="lw-card"><div class="lw-card-body" style="gap:0">
-      <div class="claude-row"><span class="name">Claude desktop app</span><span id="cd-badge"></span>
-        <button class="lw-btn lw-btn-sm lw-btn-secondary" id="cd-go">Connect</button></div>
-      <div class="claude-row"><span class="name">Claude Code</span><span id="cc-badge"></span>
-        <button class="lw-btn lw-btn-sm lw-btn-secondary" id="cc-go">Connect</button></div>
-      <div class="status" id="claude-status" role="status" aria-live="polite"></div>
+  <section class="block" aria-labelledby="prof-title">
+    <div class="lw-section"><h2 class="lw-section-title" id="prof-title">Profiles</h2><span class="lw-section-meta">what each AI app may reach</span></div>
+    <div class="lw-card"><div class="lw-card-body lw-stack">
+      <div class="lw-row" role="group" aria-label="Profile" id="prof-chips"></div>
+      <div id="prof-edit" class="lw-stack"></div>
+      <div class="foot"><div class="status" id="prof-status" role="status" aria-live="polite"></div>
+        <span class="bar-end"><button class="lw-btn lw-btn-sm lw-btn-ghost" id="prof-del">Delete profile</button>
+        <button class="lw-btn lw-btn-primary" id="prof-save">Save profile</button></span></div>
     </div></div>
-    <p class="note" style="margin-top:var(--space-3)">After connecting, quit the Claude desktop app fully (from the tray icon) and open it again. Works the same for your work and personal Claude accounts. Claude on the web and phone can't reach connectors on this computer.</p>
+    <p class="note" style="margin-top:var(--space-3)">Off hides the account from that app completely. Read lets it search and read. Write also lets it change things (files, labels, drafts, events). Sending is separate: it covers sending mail, emailing calendar guests and answering invitations. Changes apply right away, without restarting the app. A profile keeps an AI to what you gave it; it isn't a lock against other programs on this computer.</p>
+  </section>
+
+  <section class="block" aria-labelledby="apps-title">
+    <div class="lw-section"><h2 class="lw-section-title" id="apps-title">Apps</h2></div>
+    <div class="lw-card"><div class="lw-card-body" style="gap:0">
+      <div id="apps-list"></div>
+      <div class="claude-row" style="border-top: var(--stroke-hair) solid var(--line)"><span class="name">Claude Code, one folder</span>
+        <input class="lw-input" id="cf-folder" placeholder="/Users/you/work/repo" spellcheck="false" style="flex:1;min-width:220px">
+        <button class="lw-btn lw-btn-sm lw-btn-ghost" id="cf-pick" hidden>Choose…</button>
+        <select class="lw-input" id="cf-profile" style="width:auto"></select>
+        <button class="lw-btn lw-btn-sm lw-btn-secondary" id="cf-go">Connect</button></div>
+      <div id="cf-list"></div>
+      <div class="status" id="apps-status" role="status" aria-live="polite"></div>
+    </div></div>
+    <p class="note" style="margin-top:var(--space-3)">Each app runs its own copy of Switchboard with the profile you pick. A folder setting in Claude Code wins over its every-folder setting. Claude on the web and phone can't reach connectors on this computer.</p>
+  </section>
+
+  <section class="block" aria-labelledby="act-title">
+    <div class="lw-section"><h2 class="lw-section-title" id="act-title">Activity</h2>
+      <span class="bar-end"><select class="lw-input" id="act-app" style="width:auto"><option value="">All apps</option></select>
+      <button class="lw-btn lw-btn-sm lw-btn-ghost" id="act-load">Refresh</button></span></div>
+    <div id="act-list"></div>
   </section>
 </main>
 
@@ -250,10 +272,7 @@ function render() {
   }
   $("g-client-missing").hidden = S.google_client;
   $("g-client-ok").hidden = !S.google_client;
-  const cd = $("cd-badge"); cd.innerHTML = ""; cd.append(S.claude.desktop ? badge("success", "Connected") : badge("neutral", "Not connected"));
-  const cc = $("cc-badge"); cc.innerHTML = ""; cc.append(S.claude.code ? badge("success", "Connected") : badge("neutral", "Not connected"));
-  $("cd-go").textContent = S.claude.desktop ? "Connect again" : "Connect";
-  $("cc-go").textContent = S.claude.code ? "Connect again" : "Connect";
+  renderProfiles(); renderApps();
 }
 function alertRow(tr, msg) {
   const next = tr.nextElementSibling;
@@ -336,14 +355,147 @@ $("gb-add").onclick = () => busy($("gb-add"), async () => {
   } catch (e) { status("gb-status", "danger", "Not added", e.message); }
 });
 
-$("cd-go").onclick = () => busy($("cd-go"), async () => {
-  try { const d = await api("/api/claude/desktop", {}); S = d.state; render(); status("claude-status", "success", "Done", "Quit and reopen the Claude desktop app to load it."); }
-  catch (e) { status("claude-status", "danger", "Failed", e.message); }
+// ---------- profiles ----------
+let PSEL = "everything", EDIT = null;
+const LV = [["off", "Off"], ["read", "Read"], ["write", "Write"]];
+const prof = n => S.profiles.find(p => p.name === n);
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) { if (k === "class") e.className = v; else if (k.startsWith("on")) e[k] = v; else e.setAttribute(k, v); }
+  for (const k of kids) e.append(k);
+  return e;
+}
+function seg(value, onpick, disabled) {
+  const g = el("span", { class: "lw-row", role: "group", style: "gap:4px" });
+  for (const [v, w] of LV) {
+    const b = el("button", { class: "lw-chip", "aria-pressed": String(value === v) }, w);
+    if (disabled) b.disabled = true;
+    b.onclick = () => onpick(v);
+    g.append(b);
+  }
+  return g;
+}
+function startEdit(name) {
+  PSEL = name;
+  if (name === "+new") { EDIT = { name: "", title: "", default: "off", send: false, grants: {}, isNew: true }; }
+  else { const p = prof(name) || prof("everything"); PSEL = p.name; EDIT = JSON.parse(JSON.stringify(p)); }
+  status("prof-status"); renderProfiles();
+}
+function renderProfiles() {
+  if (!EDIT) { startEdit(PSEL); return; }
+  const chips = $("prof-chips"); chips.innerHTML = "";
+  for (const p of S.profiles) {
+    const b = el("button", { class: "lw-chip", "aria-pressed": String(PSEL === p.name) }, p.title || p.name);
+    b.onclick = () => startEdit(p.name); chips.append(b);
+  }
+  const nb = el("button", { class: "lw-chip", "aria-pressed": String(PSEL === "+new") }, "+ New profile");
+  nb.onclick = () => startEdit("+new"); chips.append(nb);
+
+  const fixed = EDIT.name === "everything";
+  const box = $("prof-edit"); box.innerHTML = "";
+  if (EDIT.isNew) {
+    const nm = el("input", { class: "lw-input", placeholder: "work-only", spellcheck: "false", autocomplete: "off" });
+    nm.value = EDIT.name; nm.oninput = () => { EDIT.name = nm.value.trim().toLowerCase(); };
+    box.append(el("label", { class: "lw-field" }, el("span", { class: "lw-field-label" }, "Profile name"), nm,
+      el("span", { class: "lw-field-hint" }, "Lowercase letters, digits or dashes.")));
+  }
+  if (fixed) box.append(el("p", { class: "note" }, "Everything gives full access to every account, as Switchboard always has. It can't be changed; make a new profile to limit an app."));
+  const t = el("table", { class: "lw-table" });
+  t.append(el("thead", {}, el("tr", {}, el("th", {}, "Service"), el("th", {}, "Account"), el("th", {}, "Signed in as"), el("th", {}, "Access"))));
+  const tb = el("tbody");
+  for (const a of S.accounts) {
+    const k = a.service + ":" + a.label;
+    const lv = EDIT.grants[k] || EDIT.default;
+    tb.append(el("tr", {}, el("td", {}, a.service_name), el("td", {}, a.label), el("td", {}, a.identity || ""),
+      el("td", {}, seg(lv, v => { EDIT.grants[k] = v; renderProfiles(); }, fixed))));
+  }
+  t.append(tb); box.append(t);
+  box.append(el("div", { class: "claude-row" }, el("span", { class: "name" }, "Accounts added later"),
+    seg(EDIT.default, v => { EDIT.default = v; renderProfiles(); }, fixed)));
+  const cb = el("input", { type: "checkbox" }); cb.checked = !!EDIT.send; cb.disabled = fixed;
+  cb.onchange = () => { EDIT.send = cb.checked; };
+  box.append(el("label", { class: "claude-row", style: "cursor:pointer" }, cb,
+    el("span", {}, "Can send: send mail, email calendar guests and answer invitations (only on accounts set to Write)")));
+  $("prof-save").hidden = fixed; $("prof-del").hidden = fixed || EDIT.isNew;
+  for (const id of ["cf-profile"]) fillProfiles($(id), $(id).value || "everything");
+}
+$("prof-save").onclick = () => busy($("prof-save"), async () => {
+  try {
+    const d = await api("/api/profiles/save", { name: EDIT.name, title: EDIT.title || EDIT.name, default: EDIT.default, send: EDIT.send, grants: EDIT.grants });
+    S = d.state; const n = EDIT.name; EDIT = null; PSEL = n; render();
+    status("prof-status", "success", "Saved", "Apps using " + n + " follow it from their next request.");
+  } catch (e) { status("prof-status", "danger", "Not saved", e.message); }
 });
-$("cc-go").onclick = () => busy($("cc-go"), async () => {
-  try { const d = await api("/api/claude/code", {}); S = d.state; render(); status("claude-status", "success", "Done", "New Claude Code sessions will have it."); }
-  catch (e) { status("claude-status", "danger", "Failed", e.message); }
+$("prof-del").onclick = () => busy($("prof-del"), async () => {
+  const used = S.apps.filter(a => a.profile === EDIT.name).map(a => a.name).concat(S.code_folders.filter(f => f.profile === EDIT.name).map(f => f.folder));
+  if (!confirm("Delete the profile " + EDIT.name + "?" + (used.length ? "\n\nThese still use it and will see no accounts until you pick another profile:\n" + used.join("\n") : ""))) return;
+  try { const d = await api("/api/profiles/delete", { name: EDIT.name }); S = d.state; EDIT = null; PSEL = "everything"; render(); status("prof-status", "success", "Deleted", ""); }
+  catch (e) { status("prof-status", "danger", "Not deleted", e.message); }
 });
+
+// ---------- apps ----------
+function fillProfiles(sel, current) {
+  sel.innerHTML = "";
+  for (const p of S.profiles) { const o = el("option", { value: p.name }, p.title || p.name); if (p.name === current) o.selected = true; sel.append(o); }
+}
+function appBadge(p) {
+  if (!p) return badge("neutral", "Not connected");
+  if (!prof(p)) return badge("danger", "Profile " + p + " is gone");
+  return badge("success", "Connected · " + (prof(p).title || p));
+}
+async function appCall(path, body, okMsg) {
+  try { const d = await api(path, body); S = d.state; render(); status("apps-status", "success", "Done", okMsg); }
+  catch (e) { status("apps-status", "danger", "Failed", e.message); }
+}
+function renderApps() {
+  const list = $("apps-list"); list.innerHTML = "";
+  for (const a of S.apps) {
+    const sel = el("select", { class: "lw-input", style: "width:auto" }); fillProfiles(sel, a.profile || "everything");
+    const go = el("button", { class: "lw-btn lw-btn-sm lw-btn-secondary" }, a.profile ? "Apply" : "Connect");
+    go.onclick = () => busy(go, () => appCall("/api/apps/connect", { app: a.id, profile: sel.value }, a.name + " now uses " + sel.value + ". " + a.after));
+    const row = el("div", { class: "claude-row" }, el("span", { class: "name" }, a.name), appBadge(a.profile));
+    if (!a.found && !a.profile) { row.append(el("span", { class: "note", style: "margin-left:auto" }, "Not found on this computer")); list.append(row); continue; }
+    const acts = el("span", { class: "bar-end", style: "margin-left:auto" }, sel, go);
+    if (a.profile) {
+      const off = el("button", { class: "lw-btn lw-btn-sm lw-btn-ghost" }, "Disconnect");
+      off.onclick = () => busy(off, () => appCall("/api/apps/disconnect", { app: a.id }, a.name + " no longer has Switchboard. " + a.after));
+      acts.append(off);
+    }
+    row.append(acts); list.append(row);
+  }
+  const cf = $("cf-list"); cf.innerHTML = "";
+  for (const f of S.code_folders) {
+    const off = el("button", { class: "lw-btn lw-btn-sm lw-btn-ghost" }, "Remove");
+    off.onclick = () => busy(off, () => appCall("/api/apps/disconnect", { app: "claude-code-folder", folder: f.folder }, "That folder now uses Claude Code's every-folder setting."));
+    cf.append(el("div", { class: "claude-row", style: "padding-left:var(--space-4)" }, el("span", { class: "note", style: "flex:1;word-break:break-all" }, f.folder), appBadge(f.profile), off));
+  }
+  $("cf-pick").hidden = !S.can_pick_folder;
+  fillProfiles($("cf-profile"), $("cf-profile").value || "everything");
+  const aa = $("act-app"), cur = aa.value; aa.innerHTML = '<option value="">All apps</option>';
+  for (const id of ["claude-desktop", "claude-code", "claude-code-folder", "openwork", "cursor"]) { const o = el("option", { value: id }, id); if (id === cur) o.selected = true; aa.append(o); }
+}
+$("cf-pick").onclick = () => busy($("cf-pick"), async () => { const d = await api("/api/pick-folder", {}); if (d.folder) $("cf-folder").value = d.folder; });
+$("cf-go").onclick = () => busy($("cf-go"), () => appCall("/api/apps/connect", { app: "claude-code-folder", folder: $("cf-folder").value.trim(), profile: $("cf-profile").value },
+  "Claude Code sessions started in that folder now use " + $("cf-profile").value + "."));
+
+// ---------- activity ----------
+async function loadActivity() {
+  const box = $("act-list");
+  try {
+    const d = await api("/api/activity", { limit: 100, app: $("act-app").value });
+    box.innerHTML = "";
+    if (!d.items.length) { box.append(el("div", { class: "lw-card" }, el("div", { class: "lw-empty" }, el("p", { class: "lw-empty-body" }, "Nothing yet. Each request an app makes through Switchboard shows up here.")))); return; }
+    const t = el("table", { class: "lw-table" });
+    t.append(el("thead", {}, el("tr", {}, el("th", {}, "When"), el("th", {}, "App"), el("th", {}, "Profile"), el("th", {}, "Tool"), el("th", {}, "Account"), el("th", {}, ""))));
+    const tb = el("tbody");
+    for (const i of d.items) {
+      const st = i.ok ? badge("success", "OK") : badge("danger", "Refused or failed"); if (i.note) st.title = i.note;
+      tb.append(el("tr", {}, el("td", {}, i.t.replace("T", " ")), el("td", {}, i.app), el("td", {}, i.profile), el("td", {}, i.tool), el("td", {}, i.account || ""), el("td", {}, st)));
+    }
+    t.append(tb); box.append(el("div", { class: "lw-card lw-table-wrap" }, t));
+  } catch (e) { box.textContent = e.message; }
+}
+$("act-load").onclick = loadActivity; $("act-app").onchange = loadActivity;
 
 $("quit").onclick = async () => {
   try { await api("/api/quit", {}); } catch (e) {}
@@ -354,14 +506,15 @@ $("quit").onclick = async () => {
 async function refresh() {
   try {
     const next = await api("/api/state");
-    if (JSON.stringify(next.accounts) !== JSON.stringify(S && S.accounts)) { S = next; render(); } else { S = next; }
+    const sig = x => JSON.stringify([x.accounts, x.apps, x.code_folders, x.profiles]);
+    if (!S || sig(next) !== sig(S)) { S = next; render(); } else { S = next; }
   } catch (e) {}
 }
 setInterval(refresh, 5000);
 window.addEventListener("focus", refresh);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 (async () => {
-  try { S = await api("/api/state"); render(); } catch (e) { $("acc-list").textContent = e.message; }
+  try { S = await api("/api/state"); render(); loadActivity(); } catch (e) { $("acc-list").textContent = e.message; }
   // In-app updates from GitHub Releases (static/linework/updates.js).
   LwUpdates.init({ call: async (name, arg) => api("/api/update/" + name, { arg: arg === undefined ? null : arg }),
                    slot: $("updates-slot"), banner: $("updates-banner") });
@@ -374,7 +527,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) refr
     tagline: "Every account, one *connector*: lets Claude use your work and personal accounts together.",
     what: [
       "Holds several GitHub, Google (Drive, Gmail, Calendar) and Notion accounts at once, each with a short name like work or personal.",
-      "Plugs into the Claude desktop app and Claude Code on this computer, whichever Claude account is signed in.",
+      "Plugs into the Claude desktop app, Claude Code, OpenWork and Cursor on this computer, whichever account is signed in to them.",
+      "Profiles decide what each app may reach: every account is Off, Read or Write for that app, and sending is a separate switch.",
       "Lets Claude search across every account at once, or read and act on one by name.",
       "GitHub and Notion are read-only. Drive, Gmail and Calendar can make changes, and Claude shows you an email draft and waits for your yes before sending.",
       "Keeps tokens in this computer's Keychain or Credential Manager. Nothing goes anywhere except GitHub, Google and Notion.",
@@ -382,7 +536,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) refr
     steps: [
       ["Add an account", "Under Add an account, pick GitHub, Google or Notion, give it a short name (work, personal) and follow the numbered steps on that tab."],
       ["Google needs a bridge once per account", "Choose Make my script, paste it at script.google.com, allow access and deploy it, then paste the web app URL back here."],
-      ["Connect to Claude", "Under Connect to Claude, choose Connect for the Claude desktop app and Claude Code. Then quit the Claude desktop app fully and open it again."],
+      ["Make a profile (optional)", "Under Profiles, choose + New profile, set each account to Off, Read or Write, decide whether it can send, and save. Everything gives full access."],
+      ["Connect your apps", "Under Apps, pick a profile for each app and choose Connect. Claude Code can also use a different profile in one folder. Then restart that app."],
       ["Ask Claude", "Try \u201csearch my work and personal Drive for the Q3 plan\u201d or \u201cshow my calendar for tomorrow on the work account\u201d. Claude names the account it used."],
     ],
     tips: [
@@ -390,6 +545,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) refr
       "Use a browser window with only that Google account signed in when setting up its bridge; mixed sign-ins often fail silently.",
       "To cut an account off, remove it here. For a Google bridge, also delete its deployment at script.google.com.",
       "Claude on the web or on a phone can't reach Switchboard: it only runs on this computer.",
+      "Activity, at the bottom, lists every request each app made, including ones its profile refused.",
     ],
     repo: "Srivar-Burla/Switchboard",
     license: "MIT",
